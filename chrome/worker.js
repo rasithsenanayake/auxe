@@ -162,7 +162,7 @@ chrome.runtime.onInstalled.addListener(() => {
   publishSoon();
 });
 chrome.runtime.onMessage.addListener((message, sender) => {
-  if (message.kind === "tabPcm" && sender.url === chrome.runtime.getURL("playback.html") && nativePort) {
+  if (message.kind === "tabPcm" && sender.id === chrome.runtime.id && nativePort) {
     nativePort.postMessage({ Id: message.Id, Pcm: message.Pcm, Output: message.Output, Stop: message.Stop === true });
     return;
   }
