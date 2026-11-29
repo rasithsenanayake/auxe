@@ -14,6 +14,7 @@ public sealed class ChromeSource
     public bool Standalone { get; set; }
     public bool Enabled { get; set; }
     public bool WindowsPlayback { get; set; }
+    public bool ConfirmPlayback { get; set; }
     public string Status { get; set; }
     public string Selected { get; set; }
     internal ChromeBridge.Connection Connection;
@@ -64,6 +65,8 @@ sealed class ChromeBridge : IDisposable
     {
         public int Id { get; set; }
         public string Pcm { get; set; }
+        public bool Stop { get; set; }
+        public string Output { get; set; }
     }
 
     public ChromeBridge()
@@ -140,7 +143,18 @@ sealed class ChromeBridge : IDisposable
 
     static void Play(Connection connection, AudioPacket packet)
     {
-        if (packet == null || string.IsNullOrEmpty(packet.Pcm)) return;
+        if (packet == null) return;
+        if (packet.Stop)
+        {
+            lock (connection.WriteLock)
+            {
+                Audio.TabPlayback route;
+                if (connection.Playback.TryGetValue(packet.Id, out route) && route.OutputId == packet.Output)
+                    StopPlayback(connection, packet.Id);
+            }
+            return;
+        }
+        if (string.IsNullOrEmpty(packet.Pcm)) return;
         byte[] pcm;
         try { pcm = Convert.FromBase64String(packet.Pcm); }
         catch (FormatException) { return; }
@@ -149,7 +163,11 @@ sealed class ChromeBridge : IDisposable
         {
             Audio.TabPlayback playback;
             if (!connection.Playback.TryGetValue(packet.Id, out playback)) return;
-            try { playback.Write(pcm); }
+            try
+            {
+                if (playback.Write(pcm) && connection.Sources.Any(source => source.Id == packet.Id && source.ConfirmPlayback))
+                    SendRoute(connection, packet.Id, playback.OutputId, false, playing: true);
+            }
             catch (System.Runtime.InteropServices.COMException)
             {
                 StopPlayback(connection, packet.Id);
@@ -166,9 +184,9 @@ sealed class ChromeBridge : IDisposable
         playback.Dispose();
     }
 
-    static void SendRoute(Connection connection, int id, string output, bool openDeviceAccess, string status = null)
+    static void SendRoute(Connection connection, int id, string output, bool openDeviceAccess, string status = null, bool playing = false)
     {
-        var json = new JavaScriptSerializer().Serialize(new { Id = id, Output = output, OpenDeviceAccess = openDeviceAccess, Status = status });
+        var json = new JavaScriptSerializer().Serialize(new { Id = id, Output = output, OpenDeviceAccess = openDeviceAccess, Status = status, Playing = playing });
         WriteFrame(connection.Pipe, Encoding.UTF8.GetBytes(json));
     }
 

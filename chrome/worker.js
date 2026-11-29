@@ -48,7 +48,8 @@ function connect() {
   });
   port.onMessage.addListener(message => enqueue(async () => {
     if (!Number.isInteger(message.Id) || (message.Output !== null && typeof message.Output !== "string")) return;
-    if (await hasPlayback()) await playback("select", { id: message.Id, output: message.Output, status: message.Status });
+    if (await hasPlayback()) await playback(message.Playing ? "confirm" : "select",
+      { id: message.Id, output: message.Output, status: message.Status });
     await publish();
   }));
   return port;
@@ -162,7 +163,7 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 chrome.runtime.onMessage.addListener((message, sender) => {
   if (message.kind === "tabPcm" && sender.url === chrome.runtime.getURL("playback.html") && nativePort) {
-    nativePort.postMessage({ Id: message.Id, Pcm: message.Pcm });
+    nativePort.postMessage({ Id: message.Id, Pcm: message.Pcm, Output: message.Output, Stop: message.Stop === true });
     return;
   }
   if (message.kind === "playbackChanged") publishSoon();

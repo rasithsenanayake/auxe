@@ -88,9 +88,11 @@ sealed class Audio : IDisposable
         IAudioRenderClient render;
         uint capacity;
         bool started;
+        public readonly string OutputId;
 
         public TabPlayback(string id)
         {
+            OutputId = id;
             var enumerator = (IDevices)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")));
             IDevice device = null;
             try
@@ -124,12 +126,12 @@ sealed class Audio : IDisposable
             }
         }
 
-        public void Write(byte[] pcm)
+        public bool Write(byte[] pcm)
         {
             uint padding;
             client.GetCurrentPadding(out padding);
             uint frames = (uint)pcm.Length / 4;
-            if (frames == 0 || frames > capacity - padding) return;
+            if (frames == 0 || frames > capacity - padding) return false;
             IntPtr buffer;
             render.GetBuffer(frames, out buffer);
             Marshal.Copy(pcm, 0, buffer, pcm.Length);
@@ -138,7 +140,9 @@ sealed class Audio : IDisposable
             {
                 client.Start();
                 started = true;
+                return true;
             }
+            return false;
         }
 
         public void Dispose()
