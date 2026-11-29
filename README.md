@@ -36,7 +36,7 @@ The optional Auxe Companion adds per-tab audio routing and can show the installe
 2. Turn on **Developer mode**, click **Load unpacked**, and paste the folder path into the picker. If the companion is already installed, click **Reload** after updating Auxe.
 3. Start playback in the tab or YouTube Music window using the same Chrome profile. Click the **Auxe Companion** extension icon or press **Ctrl+Shift+U**, then choose the output in Auxe. You can also right-click in YouTube Music and select **Toggle Auxe output for YouTube Music**.
 
-Expand the Chrome row to see individual tabs. If the picker only lists **Chrome default**, choose **Allow device access in Chrome**, then click **Allow device access** on the page that opens. Chrome requests microphone permission to expose playback devices. Auxe immediately stops the permission-check stream.
+Expand the Chrome row to see individual tabs. Once routing is enabled for a tab, its output menu lists the playback devices enabled in Windows. Tab routing uses the companion's tab audio capture and works without microphone access.
 
 <details>
 <summary>See Chrome tab routing</summary>

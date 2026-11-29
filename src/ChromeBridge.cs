@@ -13,6 +13,7 @@ public sealed class ChromeSource
     public string Name { get; set; }
     public bool Standalone { get; set; }
     public bool Enabled { get; set; }
+    public bool WindowsPlayback { get; set; }
     public string Status { get; set; }
     public string Selected { get; set; }
     internal ChromeBridge.Connection Connection;
@@ -30,7 +31,7 @@ public sealed class ChromeSource
 
     internal string Signature()
     {
-        return Id + ":" + Name + ":" + Standalone + ":" + Enabled + ":" + Status + ":" + Selected +
+        return Id + ":" + Name + ":" + Standalone + ":" + Enabled + ":" + WindowsPlayback + ":" + Status + ":" + Selected +
             string.Join(",", Outputs.Select(output => output.Id + output.Name));
     }
 }
@@ -56,6 +57,13 @@ sealed class ChromeBridge : IDisposable
         public NamedPipeServerStream Pipe;
         public List<ChromeSource> Sources = new List<ChromeSource>();
         public readonly object WriteLock = new object();
+        public readonly Dictionary<int, Audio.TabPlayback> Playback = new Dictionary<int, Audio.TabPlayback>();
+    }
+
+    public sealed class AudioPacket
+    {
+        public int Id { get; set; }
+        public string Pcm { get; set; }
     }
 
     public ChromeBridge()
@@ -100,11 +108,20 @@ sealed class ChromeBridge : IDisposable
             byte[] bytes;
             while ((bytes = ReadFrame(connection.Pipe)) != null)
             {
+                if (bytes[0] == '{')
+                {
+                    if (bytes.Length <= 5600) Play(connection, json.Deserialize<AudioPacket>(Encoding.UTF8.GetString(bytes)));
+                    continue;
+                }
                 var sources = json.Deserialize<List<ChromeSource>>(Encoding.UTF8.GetString(bytes));
                 if (sources == null || sources.Count > 256 || sources.Any(source => source == null ||
                     source.Id < 0 || string.IsNullOrWhiteSpace(source.Name) ||
                     (source.Devices != null && source.Devices.Any(device => device == null || string.IsNullOrWhiteSpace(device.Name))))) break;
                 foreach (var source in sources) source.Connection = connection;
+                lock (connection.WriteLock)
+                    foreach (int id in connection.Playback.Keys.Where(id => !sources.Any(source =>
+                        source.Id == id && source.Enabled && source.WindowsPlayback)).ToArray())
+                        StopPlayback(connection, id);
                 lock (gate) connection.Sources = sources;
             }
         }
@@ -115,8 +132,44 @@ sealed class ChromeBridge : IDisposable
         finally
         {
             connection.Pipe.Dispose();
+            lock (connection.WriteLock)
+                foreach (int id in connection.Playback.Keys.ToArray()) StopPlayback(connection, id);
             lock (gate) connections.Remove(connection);
         }
+    }
+
+    static void Play(Connection connection, AudioPacket packet)
+    {
+        if (packet == null || string.IsNullOrEmpty(packet.Pcm)) return;
+        byte[] pcm;
+        try { pcm = Convert.FromBase64String(packet.Pcm); }
+        catch (FormatException) { return; }
+        if (pcm.Length != 4096) return; // 1024 stereo PCM frames.
+        lock (connection.WriteLock)
+        {
+            Audio.TabPlayback playback;
+            if (!connection.Playback.TryGetValue(packet.Id, out playback)) return;
+            try { playback.Write(pcm); }
+            catch (System.Runtime.InteropServices.COMException)
+            {
+                StopPlayback(connection, packet.Id);
+                SendRoute(connection, packet.Id, null, false, "Output disconnected. Using Chrome default.");
+            }
+        }
+    }
+
+    static void StopPlayback(Connection connection, int id)
+    {
+        Audio.TabPlayback playback;
+        if (!connection.Playback.TryGetValue(id, out playback)) return;
+        connection.Playback.Remove(id);
+        playback.Dispose();
+    }
+
+    static void SendRoute(Connection connection, int id, string output, bool openDeviceAccess, string status = null)
+    {
+        var json = new JavaScriptSerializer().Serialize(new { Id = id, Output = output, OpenDeviceAccess = openDeviceAccess, Status = status });
+        WriteFrame(connection.Pipe, Encoding.UTF8.GetBytes(json));
     }
 
     public List<ChromeSource> Sources()
@@ -133,8 +186,20 @@ sealed class ChromeBridge : IDisposable
             {
                 lock (connection.WriteLock)
                 {
-                    var json = new JavaScriptSerializer().Serialize(new { Id = source.Id, Output = output, OpenDeviceAccess = openDeviceAccess });
-                    WriteFrame(connection.Pipe, Encoding.UTF8.GetBytes(json));
+                    Audio.TabPlayback next = null;
+                    try
+                    {
+                        if (source.WindowsPlayback && output != null)
+                            next = new Audio.TabPlayback(output);
+                        SendRoute(connection, source.Id, output, openDeviceAccess);
+                        StopPlayback(connection, source.Id);
+                        if (next != null)
+                        {
+                            connection.Playback.Add(source.Id, next);
+                            next = null;
+                        }
+                    }
+                    finally { if (next != null) next.Dispose(); }
                 }
             }
             catch (ObjectDisposedException error) { throw new IOException("Chrome disconnected.", error); }

@@ -639,14 +639,14 @@ sealed class Tray : ApplicationContext
                 bool chromeOverrides = isChrome && chrome.Any(source => source.Enabled);
                 AddRow(app.Name, subtitle, outputs, preference, selected => ChangeWindowsOutput(app.Key, selected.Id, chromeOverrides),
                     isChrome && chrome.Any(source => !source.Standalone), AppIcon(app.Key), subtitleHint: actual == null ? null : actual.Name);
-                if (isChrome && expanded) AddChromeRows(chrome.Where(source => !source.Standalone), true);
+                if (isChrome && expanded) AddChromeRows(chrome.Where(source => !source.Standalone), true, outputs);
             }
             if (!chromeShown && chrome.Any(source => !source.Standalone))
             {
                 AddRow("Chrome", "Browser tabs", null, null, null, true);
-                if (expanded) AddChromeRows(chrome.Where(source => !source.Standalone), true);
+                if (expanded) AddChromeRows(chrome.Where(source => !source.Standalone), true, outputs);
             }
-            AddChromeRows(chrome.Where(source => source.Standalone), false);
+            AddChromeRows(chrome.Where(source => source.Standalone), false, outputs);
             if (rows.Controls.Count == 0)
             {
                 AddRow("No audio yet", "Play audio in an app to see it here.", null, null, null, false);
@@ -717,15 +717,20 @@ sealed class Tray : ApplicationContext
         finally { routing = false; }
     }
 
-    void AddChromeRows(IEnumerable<ChromeSource> sources, bool child)
+    void AddChromeRows(IEnumerable<ChromeSource> sources, bool child, List<Output> windowsOutputs)
     {
         foreach (var source in sources)
         {
             var outputs = source.Enabled ? source.Outputs : null;
             var deviceAccess = new Output { Id = "open-device-access", Name = "Allow device access in Chrome" };
-            if (outputs != null && outputs.Count == 1) outputs.Add(deviceAccess);
+            if (outputs != null)
+            {
+                if (source.WindowsPlayback) outputs.AddRange(windowsOutputs.Where(output => output.Id != null));
+                else if (outputs.Count == 1) outputs.Add(deviceAccess);
+            }
+            var current = outputs == null ? null : outputs.FirstOrDefault(output => output.Id == source.Selected);
             AddRow(source.Name,
-                source.Status ?? (source.Enabled ? "Chrome playback" : "Press Ctrl+Shift+U to enable routing"),
+                source.Status ?? (current != null ? current.Name : "Press Ctrl+Shift+U to enable routing"),
                 outputs, source.Selected,
                 async selected =>
                 {

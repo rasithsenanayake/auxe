@@ -48,11 +48,7 @@ function connect() {
   });
   port.onMessage.addListener(message => enqueue(async () => {
     if (!Number.isInteger(message.Id) || (message.Output !== null && typeof message.Output !== "string")) return;
-    if (message.OpenDeviceAccess === true) {
-      await chrome.runtime.openOptionsPage();
-      return;
-    }
-    if (await hasPlayback()) await playback("select", { id: message.Id, output: message.Output });
+    if (await hasPlayback()) await playback("select", { id: message.Id, output: message.Output, status: message.Status });
     await publish();
   }));
   return port;
@@ -164,7 +160,11 @@ chrome.runtime.onInstalled.addListener(() => {
   }));
   publishSoon();
 });
-chrome.runtime.onMessage.addListener(message => {
-  if (message.kind === "playbackChanged" || message.kind === "devicesChanged") publishSoon();
+chrome.runtime.onMessage.addListener((message, sender) => {
+  if (message.kind === "tabPcm" && sender.url === chrome.runtime.getURL("playback.html") && nativePort) {
+    nativePort.postMessage({ Id: message.Id, Pcm: message.Pcm });
+    return;
+  }
+  if (message.kind === "playbackChanged") publishSoon();
 });
 publishSoon();

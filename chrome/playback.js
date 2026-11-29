@@ -7,17 +7,11 @@ function serialize(action) {
   return result;
 }
 
-async function listOutputs() {
-  const devices = await navigator.mediaDevices.enumerateDevices();
-  return devices.filter(device => device.kind === "audiooutput" &&
-    device.deviceId && device.deviceId !== "default" && device.deviceId !== "communications")
-    .map((device, index) => ({ Id: device.deviceId, Name: device.label || ("Output " + (index + 1)) }));
-}
-
 function stop(id) {
   const route = routes.get(id);
   if (!route) return;
   routes.delete(id);
+  route.pcm.port.close();
   for (const track of route.stream.getTracks()) track.stop();
   void route.context.close();
 }
@@ -28,55 +22,46 @@ async function start(id, streamId) {
     audio: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: streamId } },
     video: false
   });
-  const context = new AudioContext();
+  let context;
   try {
-    context.createMediaStreamSource(stream).connect(context.destination);
+    context = new AudioContext({ sampleRate: 48000 });
+    await context.audioWorklet.addModule("pcm.js");
+    const input = context.createMediaStreamSource(stream);
+    const local = context.createGain();
+    const pcm = new AudioWorkletNode(context, "auxe-pcm", {
+      channelCount: 2, channelCountMode: "explicit", numberOfOutputs: 0
+    });
+    const route = { stream, context, input, local, pcm, selected: null, status: null };
+    pcm.port.onmessage = ({ data }) => {
+      if (routes.get(id) !== route || !route.selected) return;
+      const bytes = new Uint8Array(data.buffer);
+      void chrome.runtime.sendMessage({
+        kind: "tabPcm", Id: id, Pcm: btoa(String.fromCharCode(...bytes))
+      }).catch(() => {});
+    };
+    input.connect(local).connect(context.destination);
     await context.resume();
-    routes.set(id, { stream, context, selected: null, status: "Chrome default" });
+    routes.set(id, route);
     for (const track of stream.getTracks()) track.addEventListener("ended", () => {
       stop(id);
-      void chrome.runtime.sendMessage({ kind: "playbackChanged" });
+      void chrome.runtime.sendMessage({ kind: "playbackChanged" }).catch(() => {});
     });
   } catch (error) {
     for (const track of stream.getTracks()) track.stop();
-    void context.close();
+    if (context) void context.close();
     throw error;
   }
 }
 
-async function select(id, output) {
+function select(id, output, status) {
   const route = routes.get(id);
   if (!route) return;
-  const devices = await listOutputs();
-  const device = devices.find(item => item.Id === output);
-  try {
-    if (output && !device) throw new Error("That output is unavailable.");
-    if (typeof route.context.setSinkId !== "function") throw new Error("Chrome output switching is unavailable.");
-    await route.context.setSinkId(output || "");
-    if (route.context.state === "suspended") await route.context.resume();
-    route.selected = output || null;
-    route.status = device ? device.Name : "Chrome default";
-  } catch (error) {
-    route.status = error.name === "NotAllowedError"
-      ? "Allow devices in the companion options." : error.message;
-  }
+  if (!route.selected && output) route.input.connect(route.pcm);
+  if (route.selected && !output) route.input.disconnect(route.pcm);
+  route.selected = output;
+  route.status = status;
+  route.local.gain.value = output ? 0 : 1;
 }
-
-navigator.mediaDevices.addEventListener("devicechange", () => serialize(async () => {
-  const devices = await listOutputs();
-  for (const [id, route] of routes) {
-    if (route.selected && !devices.some(device => device.Id === route.selected)) {
-      try {
-        await route.context.setSinkId("");
-        route.selected = null;
-        route.status = "Output disconnected. Using Chrome default.";
-      } catch {
-        stop(id); // Restores ordinary tab playback.
-      }
-    }
-  }
-  void chrome.runtime.sendMessage({ kind: "playbackChanged" });
-}).catch(() => {}));
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (message.target !== "playback") return;
@@ -84,11 +69,11 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     switch (message.kind) {
       case "start": await start(message.id, message.streamId); break;
       case "stop": stop(message.id); break;
-      case "select": await select(message.id, message.output); break;
-      case "state": {
-        const Devices = await listOutputs();
-        return [...routes].map(([Id, route]) => ({ Id, Devices, Selected: route.selected, Status: Devices.length || route.selected ? route.status : "Allow device access in the output menu" }));
-      }
+      case "select": select(message.id, message.output, message.status); break;
+      case "state":
+        return [...routes].map(([Id, route]) => ({
+          Id, WindowsPlayback: true, Selected: route.selected, Status: route.status
+        }));
     }
     return true;
   }).then(value => reply({ value }), error => reply({ error: error.message }));

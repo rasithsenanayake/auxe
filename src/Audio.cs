@@ -24,6 +24,12 @@ sealed class AudioApp
 
 sealed class Audio : IDisposable
 {
+    static readonly int OwnProcessId;
+    static Audio()
+    {
+        using (var process = Process.GetCurrentProcess()) OwnProcessId = process.Id;
+    }
+
     internal const string Prefix = @"\\?\SWD#MMDEVAPI#";
     internal const string Suffix = "#{e6327cad-dcec-4949-ae8a-991e976a79d2}";
     readonly IDevices devices = (IDevices)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")));
@@ -74,6 +80,109 @@ sealed class Audio : IDisposable
             EndpointVolume(device, level);
         }
         finally { Release(device); }
+    }
+
+    public sealed class TabPlayback : IDisposable
+    {
+        IAudioClient client;
+        IAudioRenderClient render;
+        uint capacity;
+        bool started;
+
+        public TabPlayback(string id)
+        {
+            var enumerator = (IDevices)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")));
+            IDevice device = null;
+            try
+            {
+                enumerator.GetDevice(id, out device);
+                var iid = typeof(IAudioClient).GUID;
+                object instance;
+                device.Activate(ref iid, 1, IntPtr.Zero, out instance);
+                client = (IAudioClient)instance;
+                var format = new PcmFormat
+                {
+                    Tag = 1, Channels = 2, SampleRate = 48000, BytesPerSecond = 192000,
+                    BlockAlign = 4, BitsPerSample = 16
+                };
+                // Shared mode with Windows sample-rate and channel conversion.
+                client.Initialize(0, 0x88000000, 1000000, 0, ref format, IntPtr.Zero);
+                client.GetBufferSize(out capacity);
+                iid = typeof(IAudioRenderClient).GUID;
+                client.GetService(ref iid, out instance);
+                render = (IAudioRenderClient)instance;
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+            finally
+            {
+                Release(device);
+                Release(enumerator);
+            }
+        }
+
+        public void Write(byte[] pcm)
+        {
+            uint padding;
+            client.GetCurrentPadding(out padding);
+            uint frames = (uint)pcm.Length / 4;
+            if (frames == 0 || frames > capacity - padding) return;
+            IntPtr buffer;
+            render.GetBuffer(frames, out buffer);
+            Marshal.Copy(pcm, 0, buffer, pcm.Length);
+            render.ReleaseBuffer(frames, 0);
+            if (!started)
+            {
+                client.Start();
+                started = true;
+            }
+        }
+
+        public void Dispose()
+        {
+            if (started)
+            {
+                try { client.Stop(); }
+                catch (COMException) { } // The endpoint may have disconnected.
+            }
+            Release(render);
+            Release(client);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 2)]
+    struct PcmFormat
+    {
+        public ushort Tag, Channels;
+        public uint SampleRate, BytesPerSecond;
+        public ushort BlockAlign, BitsPerSample, ExtraSize;
+    }
+
+    [ComImport, Guid("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudioClient
+    {
+        void Initialize(int mode, uint flags, long duration, long period, ref PcmFormat format, IntPtr session);
+        void GetBufferSize(out uint frames);
+        void GetStreamLatency();
+        void GetCurrentPadding(out uint frames);
+        void IsFormatSupported();
+        void GetMixFormat();
+        void GetDevicePeriod();
+        void Start();
+        void Stop();
+        void Reset();
+        void SetEventHandle();
+        void GetService(ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out object service);
+    }
+
+    [ComImport, Guid("F294ACFC-3146-4483-A7BF-ADDCA7C260E2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudioRenderClient
+    {
+        void GetBuffer(uint frames, out IntPtr buffer);
+        void ReleaseBuffer(uint frames, uint flags);
     }
 
     static int EndpointVolume(IDevice device, int? level)
@@ -184,7 +293,7 @@ sealed class Audio : IDisposable
             uint pid;
             session.GetState(out state);
             session.GetProcessId(out pid);
-            if (state == 2 || pid == 0 || pid > int.MaxValue) return false;
+            if (state == 2 || pid == 0 || pid == OwnProcessId || pid > int.MaxValue) return false;
             using (var process = Process.GetProcessById((int)pid))
             {
                 string name = process.ProcessName;
