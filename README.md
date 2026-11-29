@@ -49,7 +49,7 @@ Expand the Chrome row to see individual tabs. If the picker only lists **Chrome 
 
 Use the sun or moon icon to switch between dark and light appearance. Open the Settings gear to manage **Start with Windows**, automatic updates, or the Chrome companion.
 
-Automatic updates are enabled by default. Auxe verifies the GitHub release's SHA-256 digest and applies updates while the tray panel is closed and Chrome tab routing is idle. To update manually, choose **Check for updates**, then **Install update** when one is ready.
+Automatic updates are enabled by default. Auxe verifies the GitHub release's SHA-256 digest and applies updates while the tray panel is closed and Chrome tab routing is idle. To update manually, choose **Check for updates**, then **Install update** when one is ready. Auxe pauses active Chrome tab routes as it restarts.
 
 ## Privacy
 

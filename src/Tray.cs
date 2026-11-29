@@ -281,10 +281,9 @@ sealed class Tray : ApplicationContext
 
     void ApplyUpdate(bool manual)
     {
-        if (bridge.Sources().Any(source => source.Enabled) || (!manual && panel.Visible))
+        if (!manual && (panel.Visible || bridge.Sources().Any(source => source.Enabled)))
         {
-            if (manual) SetStatus("Pause Chrome tab routing to install the update.");
-            else updateTimer.Interval = 30000;
+            updateTimer.Interval = 30000;
             return;
         }
         try
@@ -295,6 +294,7 @@ sealed class Tray : ApplicationContext
                 if (setup == null) return;
             }
             readyUpdate = null;
+            // Closing the Chrome bridge on exit restores ordinary tab playback.
             ExitThread();
         }
         catch (System.ComponentModel.Win32Exception)
