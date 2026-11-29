@@ -32,9 +32,9 @@ Click the **speaker button** at the top of Auxe to open Device Volume. Set the l
 
 The optional Auxe Companion adds per-tab audio routing and can show the installed YouTube Music app separately from the browser.
 
-1. Open `chrome://extensions` and turn on **Developer mode**.
-2. Click **Load unpacked** and select `%LOCALAPPDATA%\Programs\Auxe\chrome`. If the companion is already installed, click **Reload** after updating Auxe.
-3. Start playback in the tab or YouTube Music window using the same Chrome profile. Press **Ctrl+Shift+U**, then choose the output in Auxe. You can also right-click in YouTube Music and select **Toggle Auxe output for YouTube Music**.
+1. In Auxe, open the Settings gear and choose **Chrome companion setup**. This opens Chrome's Extensions page and copies the companion folder path.
+2. Turn on **Developer mode**, click **Load unpacked**, and paste the folder path into the picker. If the companion is already installed, click **Reload** after updating Auxe.
+3. Start playback in the tab or YouTube Music window using the same Chrome profile. Click the **Auxe Companion** extension icon or press **Ctrl+Shift+U**, then choose the output in Auxe. You can also right-click in YouTube Music and select **Toggle Auxe output for YouTube Music**.
 
 Expand the Chrome row to see individual tabs. If the device picker only lists the default output, use **Allow device access** in the companion's options. Chrome may request microphone permission to expose playback devices. Auxe immediately stops the permission-check stream.
 

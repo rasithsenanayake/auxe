@@ -58,7 +58,10 @@ sealed class VolumeSlider : Control
     void MoveThumb(int x)
     {
         int width = Math.Max(1, TrackEnd - TrackStart);
-        SetLevel((int)Math.Round((x - TrackStart) * 100d / width));
+        int next = Math.Max(0, Math.Min(100, (int)Math.Round((x - TrackStart) * 100d / width)));
+        if (next == level) return;
+        SetLevel(next);
+        Commit();
     }
 
     protected override void OnMouseDown(MouseEventArgs args)
@@ -82,7 +85,7 @@ sealed class VolumeSlider : Control
         base.OnMouseUp(args);
         if (!dragging || args.Button != MouseButtons.Left) return;
         MoveThumb(args.X);
-        Capture = false; // Losing capture commits the latest position.
+        Capture = false;
     }
 
     protected override void OnMouseCaptureChanged(EventArgs args)
@@ -90,7 +93,6 @@ sealed class VolumeSlider : Control
         base.OnMouseCaptureChanged(args);
         if (!dragging || Capture) return;
         dragging = false;
-        Commit();
     }
 
     protected override bool IsInputKey(Keys keyData)

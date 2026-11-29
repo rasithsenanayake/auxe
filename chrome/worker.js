@@ -11,7 +11,11 @@ function enqueue(callback) {
 }
 
 async function hasPlayback() {
-  return chrome.offscreen.hasDocument();
+  const contexts = await chrome.runtime.getContexts({
+    contextTypes: ["OFFSCREEN_DOCUMENT"],
+    documentUrls: [chrome.runtime.getURL("playback.html")]
+  });
+  return contexts.length > 0;
 }
 
 async function playback(kind, details = {}) {

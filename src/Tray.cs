@@ -165,11 +165,28 @@ sealed class Tray : ApplicationContext
         startupItem.Padding = updatesItem.Padding = downloadItem.Padding = companionItem.Padding = new Padding(7, 4, 12, 4);
         companionItem.Click += (sender, args) =>
         {
-            var folder = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Startup.Executable), "chrome");
+            var folder = Path.Combine(Path.GetDirectoryName(Startup.Executable), "chrome");
+            if (!File.Exists(Path.Combine(folder, "manifest.json")))
+            {
+                MessageBox.Show(panel, "Run Auxe Setup to install the Chrome companion files.",
+                    "Chrome companion setup", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            string firstStep = "Turn on Developer mode on Chrome's Extensions page.";
+            string folderStep = "Paste this folder into the folder picker and select it:";
+            try { using (Process.Start("chrome.exe", "chrome://extensions")) { } }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                firstStep = "Open chrome://extensions in Chrome and turn on Developer mode.";
+            }
+            try { Clipboard.SetText(folder); }
+            catch (ExternalException) { folderStep = "Select this folder:"; }
+
             MessageBox.Show(panel,
-                "1. Open chrome://extensions and turn on Developer mode.\n" +
-                "2. Click Load unpacked and select this folder:\n\n" + folder +
-                "\n\nIf Auxe Companion is already listed, click Reload. Then press Ctrl+Shift+U in the tab or YouTube Music window you want to route.",
+                "1. " + firstStep + "\n" +
+                "2. Click Load unpacked. " + folderStep + "\n\n" + folder +
+                "\n\nIf Auxe Companion is already listed, click Reload. Then click the Auxe Companion icon or press Ctrl+Shift+U in the tab you want to route.",
                 "Chrome companion setup", MessageBoxButtons.OK, MessageBoxIcon.Information);
         };
         settingsMenu.Opening += (sender, args) =>
