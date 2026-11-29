@@ -721,12 +721,16 @@ sealed class Tray : ApplicationContext
     {
         foreach (var source in sources)
         {
+            var outputs = source.Enabled ? source.Outputs : null;
+            var deviceAccess = new Output { Id = "open-device-access", Name = "Allow device access in Chrome" };
+            if (outputs != null && outputs.Count == 1) outputs.Add(deviceAccess);
             AddRow(source.Name,
                 source.Status ?? (source.Enabled ? "Chrome playback" : "Press Ctrl+Shift+U to enable routing"),
-                source.Enabled ? source.Outputs : null, source.Selected,
-                                async selected =>
+                outputs, source.Selected,
+                async selected =>
                 {
-                    await bridge.Route(source, selected.Id);
+                    bool openDeviceAccess = selected == deviceAccess;
+                    await bridge.Route(source, openDeviceAccess ? null : selected.Id, openDeviceAccess);
                     return false; // The Chrome snapshot confirms selection.
                 }, false, null, source.Standalone);
         }

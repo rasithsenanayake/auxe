@@ -124,7 +124,7 @@ sealed class ChromeBridge : IDisposable
         lock (gate) return connections.SelectMany(connection => connection.Sources).ToList();
     }
 
-    public System.Threading.Tasks.Task Route(ChromeSource source, string output)
+    public System.Threading.Tasks.Task Route(ChromeSource source, string output, bool openDeviceAccess = false)
     {
         return System.Threading.Tasks.Task.Run(() =>
         {
@@ -133,7 +133,7 @@ sealed class ChromeBridge : IDisposable
             {
                 lock (connection.WriteLock)
                 {
-                    var json = new JavaScriptSerializer().Serialize(new { Id = source.Id, Output = output });
+                    var json = new JavaScriptSerializer().Serialize(new { Id = source.Id, Output = output, OpenDeviceAccess = openDeviceAccess });
                     WriteFrame(connection.Pipe, Encoding.UTF8.GetBytes(json));
                 }
             }

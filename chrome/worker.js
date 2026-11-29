@@ -48,6 +48,10 @@ function connect() {
   });
   port.onMessage.addListener(message => enqueue(async () => {
     if (!Number.isInteger(message.Id) || (message.Output !== null && typeof message.Output !== "string")) return;
+    if (message.OpenDeviceAccess === true) {
+      await chrome.runtime.openOptionsPage();
+      return;
+    }
     if (await hasPlayback()) await playback("select", { id: message.Id, output: message.Output });
     await publish();
   }));

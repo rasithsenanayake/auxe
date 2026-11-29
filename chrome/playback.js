@@ -87,7 +87,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       case "select": await select(message.id, message.output); break;
       case "state": {
         const Devices = await listOutputs();
-        return [...routes].map(([Id, route]) => ({ Id, Devices, Selected: route.selected, Status: Devices.length || route.selected ? route.status : "Allow playback devices in Chrome options" }));
+        return [...routes].map(([Id, route]) => ({ Id, Devices, Selected: route.selected, Status: Devices.length || route.selected ? route.status : "Allow device access in the output menu" }));
       }
     }
     return true;
